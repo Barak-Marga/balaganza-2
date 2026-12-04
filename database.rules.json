@@ -1,0 +1,100 @@
+{
+  "rules": {
+    // ─── מי זה מי ───
+    // staff  = כניסה דרך /api/login (בעלים או DJ):  auth.token.role === 'owner' || auth.token.role === 'dj'
+    // owner  = auth.token.role === 'owner'
+    // חוגג/ת = כניסה דרך /api/celebrant:            auth.token.role === 'celebrant' && auth.token.room === $rid
+
+    // סודות: אף אחד לא קורא מהדפדפן. רק השרת (Admin SDK) עוקף את החוקים.
+    "secure": { ".read": false, ".write": false },
+
+    "config": {
+      // הגדרות כלליות: קריאה לכולם, כתיבה רק לבעלים
+      "$key": { ".read": true, ".write": "auth != null && auth.token.role === 'owner'" },
+      // סיסמאות: אף אחד לא קורא חוץ מהבעלים (השרת קורא דרך Admin SDK)
+      "passwords": {
+        ".read": "auth != null && auth.token.role === 'owner'",
+        ".write": "auth != null && auth.token.role === 'owner'"
+      },
+      "djSettings": {
+        ".read": true,
+        "$dj": { ".write": "auth != null && (auth.token.role === 'owner' || (auth.token.role === 'dj' && auth.token.djId === $dj))" }
+      },
+      "deletionLog": {
+        ".read": "auth != null && (auth.token.role === 'owner' || auth.token.role === 'dj')",
+        ".write": "auth != null && (auth.token.role === 'owner' || auth.token.role === 'dj')"
+      }
+    },
+
+    "about": { ".read": true, ".write": "auth != null && auth.token.role === 'owner'" },
+
+    // קודי חוגגים: רק צוות רואה. האורחים לא יכולים לקרוא אותם.
+    "celebrantPasses": {
+      ".read": "auth != null && (auth.token.role === 'owner' || auth.token.role === 'dj')",
+      ".write": "auth != null && (auth.token.role === 'owner' || auth.token.role === 'dj')"
+    },
+
+    "events": {
+      // רשימת כל האירועים (שמות, מיקומים, תאריכים) — רק לצוות
+      ".read": "auth != null && (auth.token.role === 'owner' || auth.token.role === 'dj')",
+      "$rid": {
+        // אירוע בודד — כל מי שיש לו את הקישור
+        ".read": true,
+        // יצירה / עריכה / ארכיון / מחיקה — רק צוות
+        ".write": "auth != null && (auth.token.role === 'owner' || auth.token.role === 'dj')",
+        // הקוד לא נשמר יותר בתוך האירוע (עבר ל-celebrantPasses)
+        "celebrantPass": { ".validate": "false" },
+        // פעולות חוגג/ת
+        "celebrantChoices": { ".write": "auth != null && auth.token.role === 'celebrant' && auth.token.room === $rid" },
+        "photoUrl": { ".write": "auth != null && auth.token.role === 'celebrant' && auth.token.room === $rid" },
+        "djMessages": {
+          "$msg": { ".write": "auth != null && auth.token.role === 'celebrant' && auth.token.room === $rid && !data.exists()" }
+        },
+        // פעולות אורחים (כמו היום)
+        "premiumInterest": { "$game": { ".write": true } },
+        "weddingLists": { ".write": true },
+        "weddingChuppah": { ".write": true },
+        "weddingConfig": { "heroImage": { ".write": true } }
+      }
+    },
+
+    "rooms": {
+      ".read": true,
+      "$rid": {
+        ".write": "auth != null && (auth.token.role === 'owner' || auth.token.role === 'dj')",
+        // התור: אורחים מוסיפים / מצביעים (כמו היום)
+        "queue": { ".write": true }
+      }
+    },
+
+    "guestNames": {
+      "$room": {
+        "$gid": { ".read": true, ".write": "!data.exists() || (auth != null && (auth.token.role === 'owner' || auth.token.role === 'dj'))" }
+      }
+    },
+
+    // גלגל ההגרלה
+    "raffles": {
+      ".read": "auth != null && (auth.token.role === 'owner' || auth.token.role === 'dj')",
+      "$rid": {
+        ".write": "auth != null && (auth.token.role === 'owner' || auth.token.role === 'dj')",
+        "meta": { ".read": true },
+        "spin": { ".read": true },
+        "winners": { ".read": true },
+        "entries": {
+          ".read": true,
+          "$eid": {
+            ".write": "!data.exists() && newData.exists() && root.child('raffles').child($rid).child('meta/open').val() === true",
+            ".validate": "newData.hasChildren(['name','at']) && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 30 && newData.child('at').isNumber()"
+          }
+        },
+        "contacts": {
+          "$eid": {
+            ".write": "!data.exists() && newData.exists() && root.child('raffles').child($rid).child('meta/open').val() === true",
+            ".validate": "newData.hasChildren(['name','phone','at']) && newData.child('phone').isString() && newData.child('phone').val().matches(/^[0-9]{9,15}$/) && (!newData.child('email').exists() || (newData.child('email').isString() && newData.child('email').val().length <= 100))"
+          }
+        }
+      }
+    }
+  }
+}
